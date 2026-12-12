@@ -1,4 +1,4 @@
-name: Exact Swadesh image validation (split kit)
+name: Exact Swadesh image validation (release kit)
 on: workflow_dispatch
 permissions:
   contents: read
@@ -8,9 +8,15 @@ jobs:
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
-      - name: Reassemble and verify unchanged source kit
+      - name: Download private pre-release or assemble existing parts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cat SwadeshOS-v0.35.5-upload.part01 SwadeshOS-v0.35.5-upload.part02 SwadeshOS-v0.35.5-upload.part03 > "$RUNNER_TEMP/swadesh-kit.zip"
+          if [[ -f SwadeshOS-v0.35.5-upload.part01 && -f SwadeshOS-v0.35.5-upload.part02 && -f SwadeshOS-v0.35.5-upload.part03 ]]; then
+            cat SwadeshOS-v0.35.5-upload.part01 SwadeshOS-v0.35.5-upload.part02 SwadeshOS-v0.35.5-upload.part03 > "$RUNNER_TEMP/swadesh-kit.zip"
+          else
+            gh release download v0.35.5-validation --repo "$GITHUB_REPOSITORY" --pattern 'SwadeshOS-v0.35.5-Full-Source-and-Validation-Kit.zip' --output "$RUNNER_TEMP/swadesh-kit.zip"
+          fi
           echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/swadesh-kit.zip" | sha256sum -c -
           python3 -m zipfile -e "$RUNNER_TEMP/swadesh-kit.zip" "$RUNNER_TEMP/swadesh-kit"
       - name: Install emulator, firmware and filesystem tools
