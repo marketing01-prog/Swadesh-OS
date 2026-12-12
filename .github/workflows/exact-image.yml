@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/exact-image.yml'
+      - 'ci/patch-a.py'
+      - 'ci/patch-b.py'
 permissions:
   contents: read
 jobs:
@@ -39,6 +41,7 @@ jobs:
         run: |
           python3 -B "$GITHUB_WORKSPACE/ci/patch-b.py" "$PWD"
           python3 -B integration/preflight.py out/initramfs.cpio.gz
+          test -x out/fb-desktop
           python3 -B -m unittest discover -s tests -p test_pointer.py -v
           python3 -B -m unittest discover -s tests -p test_graphics_validation.py -v
       - name: Test patched image
