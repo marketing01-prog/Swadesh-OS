@@ -1,0 +1,128 @@
+name: Swadesh v0.49.0 cursor-only framebuffer update VM gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v049-damage.yml'
+      - 'ci/v049-damage-overlay.zip.b64'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore original kit and verified parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.35.5-validation --repo "$GITHUB_REPOSITORY" --pattern 'SwadeshOS-v0.35.5-Full-Source-and-Validation-Kit.zip' --output "$RUNNER_TEMP/kit.zip"
+          echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d "$RUNNER_TEMP/work"
+          gh run download 48979378055 --repo "$GITHUB_REPOSITORY" --name swadesh-v048-select-validation --dir "$RUNNER_TEMP/parent48"
+          gh run download 48915879170 --repo "$GITHUB_REPOSITORY" --name exact-swadesh-patch-b-evidence --dir "$RUNNER_TEMP/parentB"
+          for item in "037-workspaces c36ec4bbbc7154d552ea9a8d588dff5215939ebeb4eaac88f0b689757eb5a100" "038-panels 138b9e8eb08ed59d689d84c1aac25bb06df8836d909f0883b1e5fb0bc596daa6" "039-tasks 8686d983c9658da42b79dde880dbbb0756a6a6ebb0d14bfcc7d183e7a35b7dc4" "040-parallel 018e68e8f816acb29afd552e42e87d802f4124e82dd69d68ca3c3ebf303880ba" "041-resources 6f7753a4cd37c796029c431c6473ac2670c84e22a65e3a74cffc3b9c6dd328e6" "042-control 77022355b0112fb6a2682ce900074e80a01781aedef3b15e83a08f58aec6a987" "043-live a3f4fb33ec03c8e3824b94fcb321ec8dbcb187de3a63085c85930f630ca69883" "044-tree d305e63253eb3d6d2960b82fdce48c62d7618523d4e8017f9fc5b5ed67787f11" "045-budget 01c47b4c00a540f319472b437c4182ab265f4992c4a4dc2b9746472d8e22a45c" "046-monitor 3f426ef5a24090708f2e515fd1a3addb96a84a465b1d28f5f72be24e51339b7e" "047-gui-control d965fb094ac99c2fd21f4f08adee36a88e83b981f527a9175910323200c0f7a1" "048-select bfaa5e6b587b13af6d7a54f3096972ae77f50794666b4a817326a660800989bd" "049-damage ad7009af9d3f97bd982d82467e9a3fbf36cd99d7721065e53bd33bd0eec84604"; do
+            read -r name hash <<< "$item"
+            base64 -d "$GITHUB_WORKSPACE/ci/v${name}-overlay.zip.b64" > "$RUNNER_TEMP/$name.zip"
+            echo "$hash  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+          done
+      - name: Install VM and filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf e2fsprogs openssl gcc libc6-dev
+      - name: Restore source and audit exact v0.48 parent
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
+          parent="$RUNNER_TEMP/parent48/work/SwadeshOS-0.35.5-Validation"
+          cp "$parent/candidate/SwadeshOS-v0.48.0-Development-UEFI-VM-Candidate.zip" candidate/
+          cp "$parent/desktop/"* desktop/
+          cp "$parent/build/"*.py build/
+          cp "$parent/guest/apps.py" guest/
+          cp "$parent/sandbox/run.py" sandbox/
+          echo "71797f41af38593ae15348d9e3f0c08c4cbdf8659ef6c8d791faa0102c2261b7  sandbox/run.py" | sha256sum -c -
+          echo "2128c3f46a5ae9db92a8035eba0e159a2669a8e7f49e620637f4c47bd9fb1def  guest/apps.py" | sha256sum -c -
+          cp "$RUNNER_TEMP/parentB/tests/pointer-test.c" tests/
+          echo '2804fe9231ee244299350147880212b86bf33555b69078843c938808f75e8965  tests/pointer-test.c' | sha256sum -c -
+          echo '6f83375d63b796202c224c0af7b3869ef63a0ce80d61507990e91f6b78796321  candidate/SwadeshOS-v0.48.0-Development-UEFI-VM-Candidate.zip' | sha256sum -c -
+          python3 -B build/audit_evidence.py "$parent/exact-evidence"
+          for n in 037-workspaces 038-panels 039-tasks 040-parallel 041-resources 042-control 043-live 044-tree 045-budget 046-monitor 047-gui-control 048-select 049-damage; do python3 -m zipfile -e "$RUNNER_TEMP/$n.zip" "$PWD"; done
+      - name: Build cursor update candidate and targeted regression gates
+        shell: bash
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B development/v049-damage.py "$PWD"
+          python3 -B integration/preflight.py out/initramfs.cpio.gz
+          test "$(id -u)" -ne 0
+          python3 -B -m unittest discover -s tests -p test_cursor_damage.py -v 2>&1 | tee "$RUNNER_TEMP/cursor-damage-unit.log"
+          python3 -B -m unittest discover -s tests -p test_gui_app_selection.py -v 2>&1 | tee "$RUNNER_TEMP/app-selection-unit.log"
+          python3 -B -m unittest discover -s tests -p test_gui_control.py -v 2>&1 | tee "$RUNNER_TEMP/gui-control-unit.log"
+          python3 -B -m unittest discover -s tests -p test_task_monitor.py -v 2>&1 | tee "$RUNNER_TEMP/monitor-unit.log"
+          python3 -B -m unittest discover -s tests -p test_sample_budget.py -v 2>&1 | tee "$RUNNER_TEMP/budget-unit.log"
+          python3 -B -m unittest discover -s tests -p test_owned_tree.py -v 2>&1 | tee "$RUNNER_TEMP/tree-unit.log"
+          python3 -B -m unittest discover -s tests -p test_live_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/live-unit.log"
+          python3 -B -m unittest discover -s tests -p test_task_control.py -v 2>&1 | tee "$RUNNER_TEMP/control-unit.log"
+          python3 -B -m unittest discover -s tests -p test_resource_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/resource-unit.log"
+          python3 -B -m unittest discover -s tests -p test_parallel_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/parallel-unit.log"
+          python3 -B -m unittest discover -s tests -p test_task_registry.py -v 2>&1 | tee "$RUNNER_TEMP/task-unit.log"
+          python3 -B -m unittest discover -s tests -p 'test_desktop*.py' -v
+          python3 -B -m unittest discover -s tests -p test_pointer.py -v
+          python3 -B -m unittest discover -s tests -p test_graphics_validation.py -v
+          python3 -B -m unittest discover -s tests -p test_foundation.py -k test_framebuffer_requires_guest_privilege -v 2>&1 | tee "$RUNNER_TEMP/framebuffer-test.log"
+          grep -E '^test_framebuffer_requires_guest_privilege .* \.\.\. ok$' "$RUNNER_TEMP/framebuffer-test.log"
+          python3 -B -m unittest discover -s tests -p test_state_disk.py -k test_real_ext4_fixture -v 2>&1 | tee "$RUNNER_TEMP/ext4-test.log"
+          grep -E '^test_real_ext4_fixture .* \.\.\. ok$' "$RUNNER_TEMP/ext4-test.log"
+      - name: Execute all seven VM profiles including bounded cursor-only updates
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.49.0-Development-UEFI-VM-Candidate.zip \
+            --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --report-dir exact-evidence
+      - name: Audit actual evidence including previous graphics and task records
+        if: always()
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          test -f exact-evidence/summary.json
+          for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -50 "$log"; done
+          grep -E '^(TASK|PARALLEL|RESOURCE|CONTROL|LIVE|TREE|BUDGET) (RECORD|BATCH|SAMPLE|[12] )' exact-evidence/uefi-full.serial.log || true
+          set +e
+          python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
+          rc=$?
+          cat evidence-audit.json
+          exit "$rc"
+      - name: Preserve candidate and actual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swadesh-v049-damage-validation
+          path: |
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/exact-evidence/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/evidence-audit.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.49.0.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.49.0-Development-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/desktop/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/guest/apps.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/bootcheck.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/validate_exact.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/verify-graphics.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/verify-guest.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/sandbox/run.py
+            ${{ runner.temp }}/cursor-damage-unit.log
+            ${{ runner.temp }}/app-selection-unit.log
+            ${{ runner.temp }}/gui-control-unit.log
+            ${{ runner.temp }}/monitor-unit.log
+            ${{ runner.temp }}/budget-unit.log
+            ${{ runner.temp }}/tree-unit.log
+            ${{ runner.temp }}/live-unit.log
+            ${{ runner.temp }}/control-unit.log
+            ${{ runner.temp }}/resource-unit.log
+            ${{ runner.temp }}/parallel-unit.log
+            ${{ runner.temp }}/task-unit.log
+            ${{ runner.temp }}/framebuffer-test.log
+            ${{ runner.temp }}/ext4-test.log
+          if-no-files-found: warn
