@@ -80,7 +80,7 @@ def main():
             if u[0]!=key and raw[u[1]:u[3]]!=fixed[v[1]:v[3]]:raise ValueError('unrelated initramfs record changed: '+u[0])
             if u[0]==key and (u[4][:6]!=v[4][:6] or u[4][7:]!=v[4][7:] or fixed[v[2]:v[2]+v[4][6]]!=data):raise ValueError('apps.py record metadata changed')
         initrd=gzip.compress(fixed,compresslevel=9,mtime=0)
-        image=b.build((payload/'loader').read_bytes(),(payload/'kernel').read_bytes(),initrd);(w/'new.img').write_bytes(image)
+        image=p.build((payload/'loader').read_bytes(),(payload/'kernel').read_bytes(),initrd);(w/'new.img').write_bytes(image)
         verified=b.verify(w/'new.img',payload_dir=w/'new')
         if any(old['payloads'][n]!=verified['payloads'][n] for n in ('loader','kernel')) or (w/'new/initrd').read_bytes()!=initrd:raise ValueError('boot payload mismatch')
         with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
