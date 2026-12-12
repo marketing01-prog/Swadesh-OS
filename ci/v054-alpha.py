@@ -63,7 +63,10 @@ def main():
     if sha(source_parent)!=PARENT_APPS:raise ValueError('unexpected v0.53 apps.py parent')
     with tempfile.TemporaryDirectory() as d:
         w=Path(d);img=w/'image';b.extract_exact(parent,img);payload=w/'parent';old=b.verify(img,payload_dir=payload)
-        raw=gzip.decompress((payload/'initrd').read_bytes());entries=list(records(raw));by={x[0]:x for x in entries};name='guest/apps.py';key='swadesh/'+name
+        raw=gzip.decompress((payload/'initrd').read_bytes());entries=list(records(raw));by={x[0]:x for x in entries}
+        def content(n):
+            _,_,pos,_,fields=by[n];return raw[pos:pos+fields[6]]
+        name='guest/apps.py';key='swadesh/'+name
         if key not in by:raise ValueError('apps.py initramfs record missing')
         _,start,pos,end,meta=by[key]
         if meta[1]!=stat.S_IFREG|0o444 or meta[2:5]!=[0,0,1] or raw[pos:pos+meta[6]]!=source_parent:raise ValueError('apps.py parent record mismatch')
@@ -86,7 +89,8 @@ def main():
         with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
             i=zipfile.ZipInfo(b.IMAGE_NAME,date_time=(1980,1,1,0,0,0));i.compress_type=zipfile.ZIP_DEFLATED;z.writestr(i,image,compresslevel=9)
         (ROOT/'out/initramfs.cpio.gz').write_bytes(initrd)
-        m={'development_release':'0.54.0','parent_archive_sha256':PARENT,'parent_image_sha256':IMAGE,'archive_sha256':b.digest(target),'image_sha256':sha(image),'payloads':verified['payloads'],'source_sha256':{'guest/apps.py':sha(data)},'unchanged_archive_records':len(entries)-1,'result_profile':'non-destructive x86-64 VM alpha preflight; query-only package-store integrity; fsync workspace probe; physical install disabled','runtime_verified':False}
+        (ROOT/'out/fb-desktop').write_bytes(content('fb-desktop'));(ROOT/'out/fb-desktop').chmod(0o755)
+        m={'development_release':'0.54.0','parent_archive_sha256':PARENT,'parent_image_sha256':IMAGE,'archive_sha256':b.digest(target),'image_sha256':sha(image),'payloads':verified['payloads'],'desktop_sha256':sha(content('fb-desktop')),'source_sha256':{'guest/apps.py':sha(data)},'unchanged_archive_records':len(entries)-1,'result_profile':'non-destructive x86-64 VM alpha preflight; query-only package-store integrity; fsync workspace probe; physical install disabled','runtime_verified':False}
         edit('build/bootcheck.py',PARENT,m['archive_sha256']);edit('build/bootcheck.py',IMAGE,m['image_sha256'])
         edit('build/validate_exact.py',"VALIDATION_REVISION='0.53.0-dev'","VALIDATION_REVISION='0.54.0-dev'")
         g='build/verify-guest.py';marker="                   (b'Swadesh> ',b'apps runtime-check org.swadesh.math\\n'),"
