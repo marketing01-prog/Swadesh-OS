@@ -1,0 +1,116 @@
+name: Swadesh v0.43.0 live launcher resource VM gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v043-live.yml'
+      - 'ci/v043-live-overlay.zip.b64'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore original kit and verified parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.35.5-validation --repo "$GITHUB_REPOSITORY" --pattern 'SwadeshOS-v0.35.5-Full-Source-and-Validation-Kit.zip' --output "$RUNNER_TEMP/kit.zip"
+          echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d "$RUNNER_TEMP/work"
+          gh run download 48953783328 --repo "$GITHUB_REPOSITORY" --name swadesh-v042-control-validation --dir "$RUNNER_TEMP/parent42"
+          gh run download 48915879170 --repo "$GITHUB_REPOSITORY" --name exact-swadesh-patch-b-evidence --dir "$RUNNER_TEMP/parentB"
+          for item in "037-workspaces c36ec4bbbc7154d552ea9a8d588dff5215939ebeb4eaac88f0b689757eb5a100" "038-panels 138b9e8eb08ed59d689d84c1aac25bb06df8836d909f0883b1e5fb0bc596daa6" "039-tasks 8686d983c9658da42b79dde880dbbb0756a6a6ebb0d14bfcc7d183e7a35b7dc4" "040-parallel 018e68e8f816acb29afd552e42e87d802f4124e82dd69d68ca3c3ebf303880ba" "041-resources 6f7753a4cd37c796029c431c6473ac2670c84e22a65e3a74cffc3b9c6dd328e6" "042-control 77022355b0112fb6a2682ce900074e80a01781aedef3b15e83a08f58aec6a987" "043-live a3f4fb33ec03c8e3824b94fcb321ec8dbcb187de3a63085c85930f630ca69883"; do
+            read -r name hash <<< "$item"
+            base64 -d "$GITHUB_WORKSPACE/ci/v${name}-overlay.zip.b64" > "$RUNNER_TEMP/$name.zip"
+            echo "$hash  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+          done
+      - name: Install VM and filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf e2fsprogs openssl gcc libc6-dev
+      - name: Restore source and audit exact v0.42 parent
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
+          parent="$RUNNER_TEMP/parent42/work/SwadeshOS-0.35.5-Validation"
+          cp "$parent/candidate/SwadeshOS-v0.42.0-Development-UEFI-VM-Candidate.zip" candidate/
+          cp "$parent/desktop/"* desktop/
+          cp "$parent/build/"*.py build/
+          cp "$parent/guest/apps.py" guest/
+          cp "$parent/sandbox/run.py" sandbox/
+          echo "93d36380573d049f0fe3fd851a30752d63977a096ad791fe737013491e3f19d9  sandbox/run.py" | sha256sum -c -
+          echo "040953ab6bd01e2ded2b2681e1e2f90afe96c57f6d6bd859293c9a55c5c2383c  guest/apps.py" | sha256sum -c -
+          cp "$RUNNER_TEMP/parentB/tests/pointer-test.c" tests/
+          echo '2804fe9231ee244299350147880212b86bf33555b69078843c938808f75e8965  tests/pointer-test.c' | sha256sum -c -
+          echo '997c45aeab9a01f0437a0da49cf21208209d677fef729861193aee2f4e1a1048  candidate/SwadeshOS-v0.42.0-Development-UEFI-VM-Candidate.zip' | sha256sum -c -
+          python3 -B build/audit_evidence.py "$parent/exact-evidence"
+          for n in 037-workspaces 038-panels 039-tasks 040-parallel 041-resources 042-control 043-live; do python3 -m zipfile -e "$RUNNER_TEMP/$n.zip" "$PWD"; done
+      - name: Build live candidate and targeted regression gates
+        shell: bash
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B development/v043-live.py "$PWD"
+          python3 -B integration/preflight.py out/initramfs.cpio.gz
+          test "$(id -u)" -ne 0
+          python3 -B -m unittest discover -s tests -p test_live_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/live-unit.log"
+          python3 -B -m unittest discover -s tests -p test_task_control.py -v 2>&1 | tee "$RUNNER_TEMP/control-unit.log"
+          python3 -B -m unittest discover -s tests -p test_resource_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/resource-unit.log"
+          python3 -B -m unittest discover -s tests -p test_parallel_tasks.py -v 2>&1 | tee "$RUNNER_TEMP/parallel-unit.log"
+          python3 -B -m unittest discover -s tests -p test_task_registry.py -v 2>&1 | tee "$RUNNER_TEMP/task-unit.log"
+          python3 -B -m unittest discover -s tests -p 'test_desktop*.py' -v
+          python3 -B -m unittest discover -s tests -p test_pointer.py -v
+          python3 -B -m unittest discover -s tests -p test_graphics_validation.py -v
+          python3 -B -m unittest discover -s tests -p test_foundation.py -k test_framebuffer_requires_guest_privilege -v 2>&1 | tee "$RUNNER_TEMP/framebuffer-test.log"
+          grep -E '^test_framebuffer_requires_guest_privilege .* \.\.\. ok$' "$RUNNER_TEMP/framebuffer-test.log"
+          python3 -B -m unittest discover -s tests -p test_state_disk.py -k test_real_ext4_fixture -v 2>&1 | tee "$RUNNER_TEMP/ext4-test.log"
+          grep -E '^test_real_ext4_fixture .* \.\.\. ok$' "$RUNNER_TEMP/ext4-test.log"
+      - name: Execute all seven VM profiles including live launcher sampling
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.43.0-Development-UEFI-VM-Candidate.zip \
+            --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --report-dir exact-evidence
+      - name: Audit actual evidence including previous graphics and task records
+        if: always()
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          test -f exact-evidence/summary.json
+          for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -50 "$log"; done
+          grep -E '^(TASK|PARALLEL|RESOURCE|CONTROL|LIVE) (RECORD|BATCH|SAMPLE|[12] )' exact-evidence/uefi-full.serial.log || true
+          set +e
+          python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
+          rc=$?
+          cat evidence-audit.json
+          exit "$rc"
+      - name: Preserve candidate and actual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swadesh-v043-live-validation
+          path: |
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/exact-evidence/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/evidence-audit.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.43.0.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.43.0-Development-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/desktop/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/guest/apps.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/bootcheck.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/validate_exact.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/verify-graphics.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/verify-guest.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/sandbox/run.py
+            ${{ runner.temp }}/live-unit.log
+            ${{ runner.temp }}/control-unit.log
+            ${{ runner.temp }}/resource-unit.log
+            ${{ runner.temp }}/parallel-unit.log
+            ${{ runner.temp }}/task-unit.log
+            ${{ runner.temp }}/framebuffer-test.log
+            ${{ runner.temp }}/ext4-test.log
+          if-no-files-found: warn
