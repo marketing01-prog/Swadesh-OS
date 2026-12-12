@@ -1,5 +1,10 @@
-name: Exact Swadesh image validation (release kit)
-on: workflow_dispatch
+name: Exact Swadesh image validation (Patch A)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/exact-image.yml'
 permissions:
   contents: read
 jobs:
@@ -23,24 +28,41 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 ovmf e2fsprogs python3
-      - name: Test distributed image
+      - name: Apply root permission repair to verified original
+        working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
+          python3 -B integration/preflight.py out/initramfs.cpio.gz
+          python3 -B -m unittest discover -s tests -p test_integration.py
+      - name: Test patched image
         working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
         run: |
           echo 'e9f6bfa66bd86b60dcaf5a2dc80c9050acb02676b96e80b03dad8edc57ce48ba  candidate/SwadeshOS-v0.35.0-UEFI-VM-Candidate.zip' | sha256sum -c -
-          python3 build/validate_exact.py candidate/SwadeshOS-v0.35.0-UEFI-VM-Candidate.zip \
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.35.0-Patch-A-UEFI-VM-Candidate.zip \
             --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
             --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
             --report-dir exact-evidence
       - name: Audit report consistency
         if: always()
         working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
-        run: python3 build/audit_evidence.py exact-evidence > evidence-audit.json
+        run: |
+          if [ ! -f exact-evidence/summary.json ]; then exit 1; fi
+          for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -40 "$log"; done
+          set +e
+          python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
+          rc=$?
+          cat evidence-audit.json
+          exit "$rc"
       - name: Upload actual results even after failures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: exact-swadesh-boot-evidence
+          name: exact-swadesh-patch-a-evidence
           path: |
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/exact-evidence/
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/evidence-audit.json
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/PATCH-A-manifest.json
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.35.0-Patch-A-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/build/bootcheck.py
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
           if-no-files-found: warn
