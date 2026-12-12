@@ -59,14 +59,15 @@ def main():
     parent=ROOT/'candidate/SwadeshOS-v0.53.0-Development-UEFI-VM-Candidate.zip'
     target=ROOT/'candidate/SwadeshOS-v0.54.0-Development-UEFI-VM-Candidate.zip'
     if target.exists() or b.digest(parent)!=PARENT or b.IMAGE_SHA!=IMAGE:raise ValueError('fresh pinned v0.53 parent required')
-    source=patch_apps()
+    source_parent=(ROOT/'guest/apps.py').read_bytes()
+    if sha(source_parent)!=PARENT_APPS:raise ValueError('unexpected v0.53 apps.py parent')
     with tempfile.TemporaryDirectory() as d:
         w=Path(d);img=w/'image';b.extract_exact(parent,img);payload=w/'parent';old=b.verify(img,payload_dir=payload)
         raw=gzip.decompress((payload/'initrd').read_bytes());entries=list(records(raw));by={x[0]:x for x in entries};name='guest/apps.py';key='swadesh/'+name
         if key not in by:raise ValueError('apps.py initramfs record missing')
         _,start,pos,end,meta=by[key]
-        if meta[1]!=stat.S_IFREG|0o444 or meta[2:5]!=[0,0,1] or raw[pos:pos+meta[6]]!=source:raise ValueError('apps.py parent record mismatch')
-        data=source;chunks=[]
+        if meta[1]!=stat.S_IFREG|0o444 or meta[2:5]!=[0,0,1] or raw[pos:pos+meta[6]]!=source_parent:raise ValueError('apps.py parent record mismatch')
+        source=patch_apps();data=source;chunks=[]
         for n,st,dp,en,fields in entries:
             if n==key:
                 header=raw[st:st+110];header=header[:54]+f'{len(data):08x}'.encode()+header[62:]
