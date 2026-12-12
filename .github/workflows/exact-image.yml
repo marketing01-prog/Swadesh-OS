@@ -1,0 +1,40 @@
+name: Exact Swadesh image validation (split kit)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and verify unchanged source kit
+        run: |
+          cat SwadeshOS-v0.35.5-upload.part01 SwadeshOS-v0.35.5-upload.part02 SwadeshOS-v0.35.5-upload.part03 > "$RUNNER_TEMP/swadesh-kit.zip"
+          echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/swadesh-kit.zip" | sha256sum -c -
+          python3 -m zipfile -e "$RUNNER_TEMP/swadesh-kit.zip" "$RUNNER_TEMP/swadesh-kit"
+      - name: Install emulator, firmware and filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf e2fsprogs python3
+      - name: Test distributed image
+        working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
+        run: |
+          echo 'e9f6bfa66bd86b60dcaf5a2dc80c9050acb02676b96e80b03dad8edc57ce48ba  candidate/SwadeshOS-v0.35.0-UEFI-VM-Candidate.zip' | sha256sum -c -
+          python3 build/validate_exact.py candidate/SwadeshOS-v0.35.0-UEFI-VM-Candidate.zip \
+            --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --report-dir exact-evidence
+      - name: Audit report consistency
+        if: always()
+        working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
+        run: python3 build/audit_evidence.py exact-evidence > evidence-audit.json
+      - name: Upload actual results even after failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-swadesh-boot-evidence
+          path: |
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/exact-evidence/
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/evidence-audit.json
+          if-no-files-found: warn
