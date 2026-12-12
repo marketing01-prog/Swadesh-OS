@@ -1,4 +1,4 @@
-name: Exact Swadesh image validation (Patch A)
+name: Exact Swadesh image validation (Patch B)
 on:
   workflow_dispatch:
   push:
@@ -34,11 +34,18 @@ jobs:
           python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
           python3 -B integration/preflight.py out/initramfs.cpio.gz
           python3 -B -m unittest discover -s tests -p test_integration.py
+      - name: Apply verified Patch B and run pointer regression
+        working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B "$GITHUB_WORKSPACE/ci/patch-b.py" "$PWD"
+          python3 -B integration/preflight.py out/initramfs.cpio.gz
+          python3 -B -m unittest discover -s tests -p test_pointer.py -v
+          python3 -B -m unittest discover -s tests -p test_graphics_validation.py -v
       - name: Test patched image
         working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
         run: |
           echo 'e9f6bfa66bd86b60dcaf5a2dc80c9050acb02676b96e80b03dad8edc57ce48ba  candidate/SwadeshOS-v0.35.0-UEFI-VM-Candidate.zip' | sha256sum -c -
-          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.35.0-Patch-A-UEFI-VM-Candidate.zip \
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.35.0-Patch-B-UEFI-VM-Candidate.zip \
             --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
             --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
             --report-dir exact-evidence
@@ -48,6 +55,7 @@ jobs:
         run: |
           if [ ! -f exact-evidence/summary.json ]; then exit 1; fi
           for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -40 "$log"; done
+          grep 'SWADESH POINTER' exact-evidence/graphics/serial.log || true
           set +e
           python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
           rc=$?
@@ -57,12 +65,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: exact-swadesh-patch-a-evidence
+          name: exact-swadesh-patch-b-evidence
           path: |
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/exact-evidence/
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/evidence-audit.json
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/PATCH-A-manifest.json
-            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.35.0-Patch-A-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/PATCH-B-manifest.json
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.35.0-Patch-B-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/desktop/
+            ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/tests/pointer-test.c
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/build/bootcheck.py
             ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
           if-no-files-found: warn
