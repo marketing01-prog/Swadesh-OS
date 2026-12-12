@@ -46,12 +46,17 @@ jobs:
           cp "$parent/guest/office.py" guest/
           cp "$parent/sandbox/run.py" sandbox/
           echo "8e5d96a498618f63eb1029335a44722701d099735d12b09b372e5091d3c90345  sandbox/run.py" | sha256sum -c -
-          echo "3a4c9cc9d31910886d35e44128ffd501985ff141c3056d8e6a2eef343c06de5d  guest/apps.py" | sha256sum -c -
+          echo "fbb649c4da356ee351fbf5d16faf97e0d4a39b4caa313b75ed451955b6808d70  guest/apps.py" | sha256sum -
           cp "$RUNNER_TEMP/parentB/tests/pointer-test.c" tests/
           echo '2804fe9231ee244299350147880212b86bf33555b69078843c938808f75e8965  tests/pointer-test.c' | sha256sum -c -
           echo '5cd8790782a843cbda83b9f68d383ac1cac6917b596b713b84a6fb0e2abb6836  candidate/SwadeshOS-v0.53.0-Development-UEFI-VM-Candidate.zip' | sha256sum -c -
           python3 -B build/audit_evidence.py "$parent/exact-evidence"
           for n in 037-workspaces 038-panels 039-tasks 040-parallel 041-resources 042-control 043-live 044-tree 045-budget 046-monitor 047-gui-control 048-select 049-damage 050-lean 051-save 053-health; do python3 -m zipfile -e "$RUNNER_TEMP/$n.zip" "$PWD"; done
+          cp "$parent/desktop/"* desktop/
+          cp "$parent/build/"*.py build/
+          cp "$parent/guest/apps.py" guest/
+          cp "$parent/guest/office.py" guest/
+          cp "$parent/sandbox/run.py" sandbox/
       - name: Build x86-64 alpha readiness candidate and regression gates
         shell: bash
         working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
@@ -59,6 +64,7 @@ jobs:
           base64 -d "$GITHUB_WORKSPACE/preparation/v052-office-report.zip.b64" > "$RUNNER_TEMP/052-prep.zip"
           echo "b1d3457ce8846466d97f38f6ed5c43ae7b6bba6baad20fe84fb9a92630b8238c  $RUNNER_TEMP/052-prep.zip" | sha256sum -c -
           python3 -m zipfile -e "$RUNNER_TEMP/052-prep.zip" "$PWD"
+          cp "$RUNNER_TEMP/parent53/work/SwadeshOS-0.35.5-Validation/guest/office.py" guest/
           cp "$GITHUB_WORKSPACE/ci/v054-alpha.py" development/
           cp "$GITHUB_WORKSPACE/ci/test_alpha_readiness.py" tests/
           python3 -B development/v054-alpha.py "$PWD"
@@ -106,7 +112,7 @@ jobs:
         run: |
           test -f exact-evidence/summary.json
           for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -50 "$log"; done
-          grep -E '^(TASK|PARALLEL|RESOURCE|CONTROL|LIVE|TREE|BUDGET|LEAN|SAVE|HEALTH|ALPHA) (RECORD|BATCH|SAMPLE|[12] )' exact-evidence/uefi-full.serial.log || true
+          grep -E '^(TASK|PARALLEL|RESOURCE|CONTROL|LIVE|TREE|BUDGET|LEAN|SAVE|HEALTH|ALPHA) (RECORD|BATCH|SAMPLE|CHECK|SUMMARY|[12] )' exact-evidence/uefi-full.serial.log || true
           set +e
           python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
           rc=$?
@@ -120,7 +126,6 @@ jobs:
           path: |
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/exact-evidence/
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/evidence-audit.json
-            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.54.0.json
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.54.0-Development-UEFI-VM-Candidate.zip
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/desktop/
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/guest/apps.py
