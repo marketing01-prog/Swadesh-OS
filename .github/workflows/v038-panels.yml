@@ -1,0 +1,94 @@
+name: Swadesh v0.38.0 panel development VM gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v038-panels.yml'
+      - 'ci/v038-panels-overlay.zip.b64'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore original kit and exact passing v0.37.0 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.35.5-validation --repo "$GITHUB_REPOSITORY" --pattern 'SwadeshOS-v0.35.5-Full-Source-and-Validation-Kit.zip' --output "$RUNNER_TEMP/kit.zip"
+          echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/kit.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/kit.zip" -d "$RUNNER_TEMP/work"
+          gh run download 48944065542 --repo "$GITHUB_REPOSITORY" --name swadesh-v037-workspace-validation --dir "$RUNNER_TEMP/parent37"
+          gh run download 48915879170 --repo "$GITHUB_REPOSITORY" --name exact-swadesh-patch-b-evidence --dir "$RUNNER_TEMP/parentB"
+          base64 -d "$GITHUB_WORKSPACE/ci/v037-workspaces-overlay.zip.b64" > "$RUNNER_TEMP/overlay37.zip"
+          echo "c36ec4bbbc7154d552ea9a8d588dff5215939ebeb4eaac88f0b689757eb5a100  $RUNNER_TEMP/overlay37.zip" | sha256sum -c -
+          base64 -d "$GITHUB_WORKSPACE/ci/v038-panels-overlay.zip.b64" > "$RUNNER_TEMP/overlay38.zip"
+          echo "138b9e8eb08ed59d689d84c1aac25bb06df8836d909f0883b1e5fb0bc596daa6  $RUNNER_TEMP/overlay38.zip" | sha256sum -c -
+      - name: Install VM and filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf e2fsprogs openssl gcc libc6-dev
+      - name: Restore source and audit parent evidence
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
+          parent="$RUNNER_TEMP/parent37/work/SwadeshOS-0.35.5-Validation"
+          cp "$parent/candidate/SwadeshOS-v0.37.0-Development-UEFI-VM-Candidate.zip" candidate/
+          cp "$parent/desktop/"* desktop/
+          cp "$parent/build/"*.py build/
+          cp "$RUNNER_TEMP/parentB/tests/pointer-test.c" tests/
+          echo '2804fe9231ee244299350147880212b86bf33555b69078843c938808f75e8965  tests/pointer-test.c' | sha256sum -c -
+          python3 -B build/audit_evidence.py "$parent/exact-evidence"
+          python3 -m zipfile -e "$RUNNER_TEMP/overlay37.zip" "$PWD"
+          python3 -m zipfile -e "$RUNNER_TEMP/overlay38.zip" "$PWD"
+      - name: Build candidate and run panel and prior regressions
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B development/v038-panels.py "$PWD"
+          python3 -B integration/preflight.py out/initramfs.cpio.gz
+          test "$(id -u)" -ne 0
+          python3 -B -m unittest discover -s tests -p 'test_desktop*.py' -v
+          python3 -B -m unittest discover -s tests -p test_pointer.py -v
+          python3 -B -m unittest discover -s tests -p test_graphics_validation.py -v
+          python3 -B -m unittest discover -s tests -p test_foundation.py -k test_framebuffer_requires_guest_privilege -v
+          python3 -B -m unittest discover -s tests -p test_state_disk.py -k test_real_ext4_fixture -v 2>&1 | tee "$RUNNER_TEMP/ext4-test.log"
+          grep -E '^test_real_ext4_fixture .* \.\.\. ok$' "$RUNNER_TEMP/ext4-test.log"
+      - name: Run all seven independent VM profiles
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.38.0-Development-UEFI-VM-Candidate.zip \
+            --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --report-dir exact-evidence
+      - name: Audit actual evidence including workspace and panel screenshots
+        if: always()
+        working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
+        run: |
+          test -f exact-evidence/summary.json
+          for log in exact-evidence/*.runner.log; do echo "=== $log"; tail -50 "$log"; done
+          set +e
+          python3 -B build/audit_evidence.py exact-evidence > evidence-audit.json
+          rc=$?
+          cat evidence-audit.json
+          exit "$rc"
+      - name: Preserve exact new candidate and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swadesh-v038-panel-validation
+          path: |
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/exact-evidence/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/evidence-audit.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.38.0.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.38.0-Development-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/desktop/
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/bootcheck.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/validate_exact.py
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/verify-graphics.py
+            ${{ runner.temp }}/ext4-test.log
+          if-no-files-found: warn
