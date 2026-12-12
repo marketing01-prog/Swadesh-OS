@@ -78,7 +78,8 @@ static int clamp(''')
         with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
             i=zipfile.ZipInfo(b.IMAGE_NAME,date_time=(1980,1,1,0,0,0));i.compress_type=zipfile.ZIP_DEFLATED;z.writestr(i,img,compresslevel=9)
         manifest={'patch':'B','parent_archive_sha256':b.ZIP_SHA,'parent_image_sha256':b.IMAGE_SHA,'archive_sha256':b.digest(target),'image_sha256':sha(img),'image_bytes':len(img),'payloads':new['payloads'],'old_desktop_sha256':sha(prior),'new_desktop_sha256':sha(newbin),'raw_sha256':sha(corrected),'unchanged_archive_records':len(entries)-1,'runtime_verified':False,'compiler':subprocess.check_output(['cc','--version'],text=True).splitlines()[0]}
-        (ROOT/'out/fb-desktop').write_bytes(newbin);(ROOT/'out/initramfs.cpio.gz').write_bytes(initrd)
+        (ROOT/'out/fb-desktop').write_bytes(newbin);(ROOT/'out/fb-desktop').chmod(0o755)
+        (ROOT/'out/initramfs.cpio.gz').write_bytes(initrd)
     edit(ROOT/'build/bootcheck.py',b.ZIP_SHA,manifest['archive_sha256']);edit(ROOT/'build/bootcheck.py',b.IMAGE_SHA,manifest['image_sha256'])
     audit=ROOT/'build/audit_evidence.py';s=audit.read_text();s,n=re.subn(r"'initrd':\{'bytes':\s*\d+,\s*'sha256':\s*'[0-9a-f]{64}'\}","'initrd':"+repr(manifest['payloads']['initrd']),s)
     if n!=1:raise ValueError('unexpected audit identity')
