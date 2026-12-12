@@ -1,0 +1,51 @@
+name: Resolve skipped ext4 baseline unit test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/baseline-ext4.yml'
+permissions:
+  contents: read
+jobs:
+  ext4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch pinned original source kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.35.5-validation --repo "$GITHUB_REPOSITORY" --pattern 'SwadeshOS-v0.35.5-Full-Source-and-Validation-Kit.zip' --output "$RUNNER_TEMP/swadesh-kit.zip"
+          echo "d88c4c032e9e04666cb81f32cfb6cde7aac41f049c31b658dbe44bb6b2265dfe  $RUNNER_TEMP/swadesh-kit.zip" | sha256sum -c -
+          python3 -m zipfile -e "$RUNNER_TEMP/swadesh-kit.zip" "$RUNNER_TEMP/swadesh-kit"
+      - name: Install required filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y e2fsprogs openssl
+      - name: Verify baseline test inputs and execute without root
+        working-directory: ${{ runner.temp }}/swadesh-kit/SwadeshOS-0.35.5-Validation
+        shell: bash
+        run: |
+          test "$(id -u)" -ne 0
+          sha256sum -c <<'EOF'
+          b571d1c480753db3a1da0e8432ecc0e11c3204d989792361786f5582e2ab8c08  tests/test_state_disk.py
+          a281bfdbfc2a562dd8ad1d82a09460116a0b81fcc31f796086b615d32b84673c  build/state_disk.py
+          4bc40ddfcf439fc3e931dd86ada0605a7b318c14d07facbd7b5b17a1f91f85fd  build/make-state-disk.py
+          ef1c9458f4645cb6d335683c336c1610f134177e1b0b2f62b03efff3c7755527  examples/inbox/publisher.pem
+          5200bdc36298b951f5251700770374b497e78481113124b885646d4fb3f2f41e  examples/inbox/org.local.loop.v1.swpkg
+          b5c8390f0c5c91d4e926ab03212af0ecba31ea57b4dbf3bb9f75b5c9c7c1f66b  packages/inbox.py
+          a17ea619a080f58fc6523f090a535447252a79d2cb3e2d6f2a0711e88bfdb76d  packages/store.py
+          9f5fb0395422d243b3003d342b741b7103ab9101fbdc97e9c8795c93da9f5854  sandbox/signed_run.py
+          EOF
+          for t in mkfs.ext4 debugfs e2fsck; do command -v "$t"; done
+          python3 -B -m unittest discover -s tests -p test_state_disk.py -k test_real_ext4_fixture -v 2>&1 | tee "$RUNNER_TEMP/ext4-test.log"
+          grep -E '^test_real_ext4_fixture .* \.\.\. ok$' "$RUNNER_TEMP/ext4-test.log"
+          grep -Fx 'Ran 1 test' <(sed -E 's/ in [0-9.]+s$//' "$RUNNER_TEMP/ext4-test.log")
+      - name: Preserve test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-ext4-unit-test
+          path: ${{ runner.temp }}/ext4-test.log
+          if-no-files-found: warn
