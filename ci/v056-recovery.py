@@ -93,8 +93,6 @@ def main():
         m={'development_release':'0.56.0','parent_archive_sha256':PARENT,'parent_image_sha256':IMAGE,'archive_sha256':b.digest(target),'image_sha256':sha(image),'payloads':verified['payloads'],'desktop_sha256':sha(content('fb-desktop')),'source_sha256':{'guest/apps.py':sha(data)},'unchanged_archive_records':len(entries)-1,'result_profile':'read-only recovery diagnostics; sequential-only low-memory policy; no automatic repair','runtime_verified':False}
         edit('build/bootcheck.py',PARENT,m['archive_sha256']);edit('build/bootcheck.py',IMAGE,m['image_sha256'])
         edit('build/validate_exact.py',"VALIDATION_REVISION='0.55.0-dev'","VALIDATION_REVISION='0.56.0-dev'")
-        marker="                   (b'Swadesh> ',b'apps alpha-check\\n'),"
-        edit('build/verify-guest.py',marker,"                   (b'Swadesh> ',b'apps hardware-report\\n'),\n                   (b'HARDWARE RECORD ',None),\n                   (b'HARDWARE SUMMARY INVENTORY ONLY',None),\n                   (b'Apps operation PASS',None),\n"+marker)
         stage_marker = "                   (b'HARDWARE SUMMARY INVENTORY ONLY',None),\n                   (b'Apps operation PASS',None),"
         stage_replacement = stage_marker + "\n                   (b'Swadesh> ',b'apps recovery-check\\n'),\n                   (b'RECOVERY RECORD ',None),\n                   (b'RECOVERY SUMMARY CHECKS_OK',None),\n                   (b'Apps operation PASS',None),"
         edit('build/verify-guest.py',stage_marker,stage_replacement)
