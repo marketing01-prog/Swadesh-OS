@@ -18,10 +18,10 @@ def patch_apps():
     marker='\ndef dispatch(command,'
     if source.count(marker)!=1:raise ValueError('dispatch anchor')
     source=source.replace(marker,'\n'+inc+'\n'+marker,1)
-    marker="    if words==['alpha-check']:return alpha_readiness(key,state)"
-    if source.count(marker)!=1:raise ValueError('alpha dispatch anchor')
-    source=source.replace(marker,"    if words==['recovery-check']:return recovery_report(state)\n    if words==['hardware-report']:return hardware_report()\n"+marker,1)
-    source=source.replace('commands: alpha-check,','commands: recovery-check, hardware-report, alpha-check,',1)
+    marker="    if words==['hardware-report']:return hardware_report()"
+    if source.count(marker)!=1:raise ValueError('hardware dispatch anchor')
+    source=source.replace(marker,"    if words==['recovery-check']:return recovery_report(state)\n"+marker,1)
+    source=source.replace('commands: hardware-report, alpha-check,','commands: recovery-check, hardware-report, alpha-check,',1)
     compile(source,str(path),'exec');path.write_text(source);return source.encode()
 
 def audit_update(m):
