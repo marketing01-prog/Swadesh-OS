@@ -40,7 +40,7 @@ jobs:
         run: |
           python3 -B "$GITHUB_WORKSPACE/ci/patch-a.py" "$PWD"
           parent="$RUNNER_TEMP/parent55/work/SwadeshOS-0.35.5-Validation"
-          cp "$parent/candidate/SwadeshOS-v0.56.0-Development-UEFI-VM-Candidate.zip" candidate/
+          cp "$parent/candidate/SwadeshOS-v0.55.0-Development-UEFI-VM-Candidate.zip" candidate/
           cp "$parent/desktop/"* desktop/
           cp "$parent/build/"*.py build/
           cp "$parent/guest/apps.py" guest/
@@ -111,7 +111,7 @@ jobs:
       - name: Execute all seven VM profiles including recovery diagnostics, low-memory policy, hardware inventory and alpha checks
         working-directory: ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation
         run: |
-          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.55.0-Development-UEFI-VM-Candidate.zip \
+          python3 -B build/validate_exact.py candidate/SwadeshOS-v0.56.0-Development-UEFI-VM-Candidate.zip \
             --firmware-code /usr/share/OVMF/OVMF_CODE_4M.fd \
             --firmware-vars /usr/share/OVMF/OVMF_VARS_4M.fd \
             --report-dir exact-evidence
@@ -135,11 +135,11 @@ jobs:
           path: |
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/exact-evidence/
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/evidence-audit.json
-            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.55.0-Development-UEFI-VM-Candidate.zip
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/candidate/SwadeshOS-v0.56.0-Development-UEFI-VM-Candidate.zip
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/desktop/
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.56.0.json
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/guest/apps.py
-            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.54.0.json
+            ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/DEVELOPMENT-v0.55.0.json
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/guest/office.py
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/bootcheck.py
             ${{ runner.temp }}/work/SwadeshOS-0.35.5-Validation/build/audit_evidence.py
