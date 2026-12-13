@@ -28,7 +28,7 @@ def audit_update(m):
     path=ROOT/'build/audit_evidence.py';s=path.read_text()
     s,n=re.subn(r"'initrd':\s*\{'bytes':\s*\d+,\s*'sha256':\s*'[0-9a-f]{64}'\}","'initrd':"+repr(m['payloads']['initrd']),s)
     if n!=1:raise ValueError('audit payload anchor')
-    s=s.replace("'0.54.0-dev')","'0.54.0-dev','0.55.0-dev','0.56.0-dev')").replace("r['validation_revision']=='0.54.0-dev':","r['validation_revision'] in ('0.54.0-dev','0.55.0-dev','0.56.0-dev'):")
+    s=s.replace("'0.55.0-dev')","'0.55.0-dev','0.56.0-dev')").replace("r['validation_revision']=='0.55.0-dev':","r['validation_revision'] in ('0.55.0-dev','0.56.0-dev'):")
     helper='''def audit_hardware_inventory(path):
     lines=path.read_text(errors='replace').splitlines()
     rows=[json.loads(line[len('HARDWARE RECORD '):]) for line in lines if line.startswith('HARDWARE RECORD ')]
