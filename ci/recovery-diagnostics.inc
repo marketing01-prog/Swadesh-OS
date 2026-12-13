@@ -22,7 +22,7 @@ def recovery_read_meminfo(path=Path('/proc/meminfo')):
 
 
 def recovery_store_check(state):
-    import sqlite3
+    import sqlite3,stat
     root=Path(state);db=root/'packages.sqlite3'
     try:
         rs=root.lstat()
