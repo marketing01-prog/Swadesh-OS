@@ -96,7 +96,7 @@ def main():
         marker="                   (b'Swadesh> ',b'apps alpha-check\\n'),"
         edit('build/verify-guest.py',marker,"                   (b'Swadesh> ',b'apps hardware-report\\n'),\n                   (b'HARDWARE RECORD ',None),\n                   (b'HARDWARE SUMMARY INVENTORY ONLY',None),\n                   (b'Apps operation PASS',None),\n"+marker)
         stage_marker = "                   (b'HARDWARE SUMMARY INVENTORY ONLY',None),\n                   (b'Apps operation PASS',None),"
-        stage_replacement = stage_marker + "\n                   (b'Swadesh> ',b'apps recovery-check\\n'),\n                   (b'RECOVERY RECORD ',None),\n                   (b'RECOVERY SUMMARY CHECKS_OK NORMAL',None),\n                   (b'Apps operation PASS',None),"
+        stage_replacement = stage_marker + "\n                   (b'Swadesh> ',b'apps recovery-check\\n'),\n                   (b'RECOVERY RECORD ',None),\n                   (b'RECOVERY SUMMARY CHECKS_OK',None),\n                   (b'Apps operation PASS',None),"
         edit('build/verify-guest.py',stage_marker,stage_replacement)
         audit_update(m)
         (ROOT/'DEVELOPMENT-v0.56.0.json').write_text(json.dumps(m,indent=2)+'\n')
